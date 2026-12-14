@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HOLY Sorten</title>
+  <meta name="theme-color" content="#FCF8F0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="HOLY Sorten">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="bilder/apple-touch-icon.png">
+  <link rel="icon" href="bilder/icon-192.png">
+  <link rel="preload" href="schriften/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="ansage" id="ansage">Sorten werden geladen …</div>
+
+  <header class="kopf">
+    <button class="kopf-knopf" id="menu-auf" aria-label="Menü">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+    <img class="logo" src="bilder/holy-logo.png" alt="HOLY">
+    <button class="kopf-knopf" id="aktualisieren" aria-label="Sorten aktualisieren">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </header>
+
+  <section class="held">
+    <h1>Sorten bewerten</h1>
+    <p id="statistik">&nbsp;</p>
+  </section>
+
+  <nav class="arten" id="arten" aria-label="Getränkereihe"></nav>
+
+  <section class="filter">
+    <input type="search" id="suche" placeholder="Sorte, Geschmack oder Packungsname …" autocomplete="off">
+    <div class="filter-zeile" id="status"></div>
+    <div class="filter-unten">
+      <span id="anzahl"></span>
+      <label class="sortierung">Sortieren
+        <select id="sortierung">
+          <option value="shop">wie im Shop</option>
+          <option value="name">Name A–Z</option>
+          <option value="note">beste Note</option>
+          <option value="neu">zuletzt bewertet</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <main class="raster" id="raster"></main>
+  <p class="leer" id="leer" hidden>Keine Sorte passt zu deiner Auswahl.</p>
+
+  <footer class="fuss">
+    Prototyp · inoffiziell · Sorten, Fotos und Preise live aus dem HOLY-Shop
+  </footer>
+
+  <!-- Sorte: Infos + Bewertung -->
+  <div class="blatt-huelle" id="sorte-huelle" hidden>
+    <div class="blatt" id="sorte" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Menü -->
+  <div class="blatt-huelle" id="menu-huelle" hidden>
+    <div class="blatt blatt-klein" role="dialog" aria-modal="true">
+      <button class="schliessen" data-schliessen aria-label="Schließen">✕</button>
+      <h2>Menü</h2>
+      <button class="knopf knopf-gelb breit" id="menu-aktualisieren">Sorten jetzt aktualisieren</button>
+      <button class="knopf knopf-weiss breit" id="sichern">Bewertungen sichern</button>
+      <button class="knopf knopf-weiss breit" id="laden">Bewertungen laden</button>
+      <input type="file" id="laden-datei" accept=".json,application/json" hidden>
+      <p class="klein" id="menu-info"></p>
+      <p class="klein">„Laden“ nimmt auch die <b>bewertungen.json</b> der Windows-App.
+        Gleiche Sorten werden dabei überschrieben.</p>
+    </div>
+  </div>
+
+  <!-- Hinweis (neue Sorten usw.) -->
+  <div class="blatt-huelle" id="hinweis-huelle" hidden>
+    <div class="blatt blatt-klein" role="dialog" aria-modal="true">
+      <button class="schliessen" data-schliessen aria-label="Schließen">✕</button>
+      <div id="hinweis"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
