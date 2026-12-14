@@ -718,6 +718,7 @@ function merkUmschalten(key) {
 
 // ---------------------------------------------------------------- Blätter
 let offenesBlatt = null;
+let neueVersionWartet = false;
 function blattAuf(sel) {
   blattZu();
   offenesBlatt = $(sel);
@@ -727,6 +728,9 @@ function blattAuf(sel) {
 function blattZu() {
   if (offenesBlatt) offenesBlatt.hidden = true;
   offenesBlatt = null;
+  // Wartet eine neue Version? Neu laden, sobald kein Fenster mehr offen ist
+  // (blattAuf öffnet direkt danach evtl. das nächste – daher erst danach prüfen).
+  if (neueVersionWartet) setTimeout(() => { if (!offenesBlatt) location.reload(); }, 0);
   offen = null;
   document.body.style.overflow = "";
 }
@@ -861,7 +865,20 @@ function start() {
   aktualisieren(true);
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    const hatteSchon = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+      // Das iPhone holt die App oft nur aus dem Hintergrund, ohne neu zu laden:
+      // dann beim Zurückkommen selbst nach einer neuen Version schauen.
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") reg.update().catch(() => {});
+      });
+    }).catch(() => {});
+    // Neue Version übernommen → einmal neu laden (nicht mitten in einer Eingabe)
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hatteSchon) return;              // allererste Installation: nichts zu tun
+      if (offenesBlatt) neueVersionWartet = true;
+      else location.reload();
+    });
   }
 }
 
