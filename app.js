@@ -737,11 +737,17 @@ function hinweis(html) {
 
 // ---------------------------------------------------------------- Sichern / Laden
 async function sichern() {
-  const liste = Object.values(zustand.bewertungen).filter(istBewertet);
-  const datei = new File([JSON.stringify(liste, null, 2)], `holy-bewertungen-${heute()}.json`, { type: "application/json" });
+  const daten = {
+    app: "holy-sorten", format: 2, gesichert: new Date().toISOString(),
+    bewertungen: Object.values(zustand.bewertungen).filter(istBewertet),
+    merkliste: [...zustand.merk],
+    warenkorb: zustand.korb,
+    bestellungen: zustand.bestellungen,
+  };
+  const datei = new File([JSON.stringify(daten, null, 2)], `holy-sicherung-${heute()}.json`, { type: "application/json" });
   try {
     if (navigator.canShare?.({ files: [datei] })) {
-      await navigator.share({ files: [datei], title: "HOLY-Bewertungen" });
+      await navigator.share({ files: [datei], title: "HOLY-Sicherung" });
       return;
     }
   } catch (e) { if (e.name === "AbortError") return; }
@@ -754,8 +760,11 @@ async function sichern() {
 
 async function datenLaden(datei) {
   try {
-    const liste = JSON.parse(await datei.text());
-    if (!Array.isArray(liste)) throw new Error();
+    const inhalt = JSON.parse(await datei.text());
+    // Alte Handy-Sicherung und Windows-App: nur eine Liste von Bewertungen
+    const neu = !Array.isArray(inhalt);
+    if (neu && inhalt?.app !== "holy-sorten") throw new Error();
+    const liste = neu ? inhalt.bewertungen || [] : inhalt;
     let n = 0;
     for (const b of liste) {
       if (!b?.name || !b?.art) continue;
@@ -774,10 +783,32 @@ async function datenLaden(datei) {
       }
       n++;
     }
+    const teile = [`${n} Bewertung${n === 1 ? "" : "en"}`];
+    if (neu) {
+      for (const k of inhalt.merkliste || []) zustand.merk.add(k);
+      // Warenkorb: gleiche Packung zusammenzählen, sonst dazunehmen
+      for (const p of inhalt.warenkorb || []) {
+        const da = zustand.korb.find((x) => x.id === p.id);
+        if (da) da.menge = Math.max(da.menge, p.menge); else zustand.korb.push(p);
+      }
+      // Bestellungen: schon vorhandene (gleiches Datum, gleicher Inhalt) nicht doppelt
+      const gleich = (a, b) => a.datum === b.datum && JSON.stringify(a.posten) === JSON.stringify(b.posten);
+      let nb = 0;
+      for (const b of inhalt.bestellungen || []) {
+        const da = zustand.bestellungen.find((x) => gleich(x, b));
+        if (da) { if (b.geliefert && !da.geliefert) da.geliefert = b.geliefert; continue; }
+        const nr = Math.max(0, ...zustand.bestellungen.map((x) => x.nr)) + 1;
+        zustand.bestellungen.push({ ...b, nr });
+        nb++;
+      }
+      zustand.bestellungen.sort((a, b) => a.datum.localeCompare(b.datum));
+      if (inhalt.warenkorb?.length) teile.push("Warenkorb");
+      if (nb) teile.push(`${nb} Bestellung${nb === 1 ? "" : "en"}`);
+    }
     speichern();
     zeichnen();
     blattZu();
-    toast(`${n} Bewertung${n === 1 ? "" : "en"} geladen`);
+    toast(`${teile.join(", ")} geladen`);
   } catch {
     toast("Die Datei konnte nicht gelesen werden");
   }
