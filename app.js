@@ -26,7 +26,7 @@ const ART_FARBE = {
 const STATUS = [
   ["alle", "Alle"], ["merk", "♥ Merkliste"], ["offen", "Noch offen"],
   ["bewertet", "Bewertet"], ["gut", "👍 Wieder kaufen"], ["neu", "Neu"],
-  ["probe", "Als Einzelprobe"],
+  ["probe", "Als Einzelprobe"], ["bestellt", "📦 Bestellt"],
 ];
 const URTEILE = [
   ["gut", "👍", "Wieder kaufen"], ["ok", "😐", "War okay"], ["schlecht", "👎", "Nicht mein Geschmack"],
@@ -36,6 +36,7 @@ const K_SORTEN = "holy.sorten.v1";
 const K_BEW = "holy.bewertungen.v1";
 const K_MERK = "holy.merkliste.v1";
 const K_KORB = "holy.warenkorb.v1";
+const K_BESTELL = "holy.bestellungen.v1";
 const MAX_MENGE = 20;
 
 // Geschmackswörter im deutschen Beschreibungstext (längere zuerst)
@@ -67,6 +68,7 @@ const zustand = {
   bewertungen: laden(K_BEW, {}),          // key -> Bewertung
   merk: new Set(laden(K_MERK, [])),
   korb: laden(K_KORB, []),                // [{ key, id, packung, preis, menge }]
+  bestellungen: laden(K_BESTELL, []),     // [{ nr, datum, geliefert, posten: [wie korb] }]
   art: "Alle",
   status: "alle",
   suche: "",
@@ -82,6 +84,7 @@ function speichern() {
   localStorage.setItem(K_BEW, JSON.stringify(zustand.bewertungen));
   localStorage.setItem(K_MERK, JSON.stringify([...zustand.merk]));
   localStorage.setItem(K_KORB, JSON.stringify(zustand.korb));
+  localStorage.setItem(K_BESTELL, JSON.stringify(zustand.bestellungen));
 }
 
 // ---------------------------------------------------------------- Hilfen
@@ -257,7 +260,7 @@ function uebernehmen(abgerufen) {
   const imAbruf = new Set(abgerufen.map((s) => s.key));
   for (const s of zustand.sorten.sorten) {
     if (imAbruf.has(s.key)) continue;
-    if (istBewertet(zustand.bewertungen[s.key]) || zustand.merk.has(s.key) || imKorb(s.key)) {
+    if (istBewertet(zustand.bewertungen[s.key]) || zustand.merk.has(s.key) || imKorb(s.key) || bestellStand(s)) {
       s.imShop = false;
       reihenfolge.push(s);
     }
@@ -307,6 +310,22 @@ function unterzeile(s) {
 }
 const TASCHE = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8Z M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
 function imKorb(key) { return zustand.korb.some((p) => p.key === key); }
+// "unterwegs" = bestellt, noch nicht da; "da" = angekommen, aber noch nicht bewertet
+function bestellStand(s) {
+  const mit = zustand.bestellungen.filter((b) => b.posten.some((p) => p.key === s.key));
+  if (mit.some((b) => !b.geliefert)) return "unterwegs";
+  const letzte = mit.map((b) => b.geliefert).sort().pop();
+  if (letzte && !istBewertet(bewertung(s))) return "da";
+  return null;
+}
+function zuletztBestellt(s) {
+  const b = zustand.bestellungen.filter((x) => x.posten.some((p) => p.key === s.key))
+    .sort((a, c) => a.datum.localeCompare(c.datum)).pop();
+  if (!b) return null;
+  const p = b.posten.find((x) => x.key === s.key);
+  return `${datumDe(b.datum)} · ${p.menge}× ${p.packung}${b.geliefert ? "" : " · unterwegs"}`;
+}
+const datumDe = (d) => d.split("-").reverse().join(".");
 
 function sterneText(n) {
   return "★".repeat(n) + `<span class="leer">${"★".repeat(5 - n)}</span>`;
@@ -341,6 +360,7 @@ function passt(s) {
     case "gut": if (b?.urteil !== "gut") return false; break;
     case "neu": if (!istNeu(s)) return false; break;
     case "probe": if (!hatProbe(s)) return false; break;
+    case "bestellt": if (!bestellStand(s)) return false; break;
   }
   const q = zustand.suche.trim().toLowerCase();
   if (q) {
@@ -365,6 +385,9 @@ function karteHtml(s) {
   const preis = s.packungen?.[0];
   const labels = [];
   if (b?.urteil) { const u = URTEILE.find((x) => x[0] === b.urteil); labels.push(`<span class="label grau">${u[1]} ${u[2]}</span>`); }
+  const stand = bestellStand(s);
+  if (stand === "unterwegs") labels.push(`<span class="label blau">📦 Bestellt</span>`);
+  if (stand === "da") labels.push(`<span class="label gruen">Angekommen · probieren!</span>`);
   if (hatProbe(s)) labels.push(`<span class="label">Einzelprobe</span>`);
   if (s.imShop === false) labels.push(`<span class="label grau">nicht mehr im Shop</span>`);
   return `
@@ -396,7 +419,8 @@ function zeichnen() {
   $("#arten").innerHTML = ["Alle", ...ARTEN].map((a) =>
     `<button class="pille" data-art="${a}" aria-pressed="${zustand.art === a}">${a}${anzahlArt(a) ? "" : ""}</button>`).join("");
   $("#status").innerHTML = STATUS.map(([k, t]) => {
-    const n = k === "merk" ? ` (${zustand.merk.size})` : "";
+    const n = k === "merk" ? ` (${zustand.merk.size})`
+      : k === "bestellt" ? ` (${zustand.sorten.sorten.filter(bestellStand).length})` : "";
     return `<button class="pille" data-status="${k}" aria-pressed="${zustand.status === k}">${t}${n}</button>`;
   }).join("");
 
@@ -537,10 +561,12 @@ function sorteEreignis(ev) {
 }
 function kaufenHtml(s) {
   if (!s.packungen?.length) return "";
+  const zuletzt = zuletztBestellt(s);
   const k = offen.kauf;
   const gewaehlt = s.packungen.find((p) => p.id === k.id);
   return `
     <div class="kaufen" id="kaufen">
+      ${zuletzt ? `<p class="klein zuletzt">📦 Zuletzt bestellt: ${esc(zuletzt)}</p>` : ""}
       <div class="packungen">${s.packungen.map((p) => `
         <button class="packung${p.da ? "" : " weg"}" data-packung="${p.id}" aria-pressed="${p.id === k.id}"
           ${p.da ? "" : "disabled"}>${esc(p.titel)} · ${euro(p.preis)}${p.da ? "" : " · ausverkauft"}</button>`).join("")}
@@ -570,13 +596,40 @@ function korbLink() {
   return `${SHOP_DE}/cart/` + zustand.korb.map((p) => `${p.id}:${p.menge}`).join(",");
 }
 
+function sorteZuPosten(p) {
+  const s = zustand.sorten.sorten.find((x) => x.key === p.key);
+  return { s, name: s ? anzeigeName(s) : p.key.split("|")[1] };
+}
+const summeVon = (posten) => posten.reduce((x, p) => x + p.preis * p.menge, 0);
+
+function bestellungenHtml() {
+  const offen = zustand.bestellungen.filter((b) => !b.geliefert);
+  const fertig = zustand.bestellungen.filter((b) => b.geliefert).slice(-5).reverse();
+  if (!offen.length && !fertig.length) return "";
+  const block = (b) => `
+    <li class="bestellung${b.geliefert ? " fertig" : ""}">
+      <div class="bestell-kopf">
+        <b>${b.geliefert ? "Angekommen" : "📦 Bestellt"} · ${datumDe(b.geliefert || b.datum)}</b>
+        <span>${euro(summeVon(b.posten))}</span>
+      </div>
+      <p class="klein">${b.posten.map((p) => `${p.menge}× ${esc(sorteZuPosten(p).name)} (${esc(p.packung)})`).join(" · ")}</p>
+      ${b.geliefert ? "" : `
+      <div class="bestell-knoepfe">
+        <button class="knopf knopf-gelb" data-b-da="${b.nr}">Angekommen ✔</button>
+        <button class="link-knopf" data-b-zurueck="${b.nr}">Doch nicht bestellt</button>
+      </div>`}
+    </li>`;
+  return `
+    ${offen.length ? `<h3 class="bestell-titel">Unterwegs</h3><ul class="bestell-liste">${offen.map(block).join("")}</ul>` : ""}
+    ${fertig.length ? `<h3 class="bestell-titel">Zuletzt angekommen</h3><ul class="bestell-liste">${fertig.map(block).join("")}</ul>` : ""}`;
+}
+
 function korbZeichnen() {
   const box = $("#korb");
   const summe = zustand.korb.reduce((x, p) => x + p.preis * p.menge, 0);
   const anzahl = zustand.korb.reduce((x, p) => x + p.menge, 0);
   const zeilen = zustand.korb.map((p, i) => {
-    const s = zustand.sorten.sorten.find((x) => x.key === p.key);
-    const name = s ? anzeigeName(s) : p.key.split("|")[1];
+    const { s, name } = sorteZuPosten(p);
     return `
       <li class="korb-zeile">
         <span class="korb-bild" style="background:${ART_FARBE[s?.art] || ART_FARBE.Sonstiges}">
@@ -604,8 +657,10 @@ function korbZeichnen() {
       <a class="knopf knopf-gelb breit" id="zur-kasse" href="${esc(korbLink())}" target="_blank" rel="noopener">Zur Kasse im HOLY-Shop ↗</a>
       <p class="klein">Anmelden, Rabattcodes, Versand und Bezahlen erledigst du dort im HOLY-Shop.
         Maßgeblich sind die Preise an der Kasse.</p>
+      <button class="knopf knopf-weiss breit" id="als-bestellt">📦 Bei HOLY bestellt – als bestellt markieren</button>
       <button class="loeschen" id="korb-leeren">Warenkorb leeren</button>`
-    : `<p class="leer">Dein Warenkorb ist leer.<br>Tipp auf <b>${TASCHE}</b> bei einer Sorte, um sie hinzuzufügen.</p>`}`;
+    : `<p class="leer">Dein Warenkorb ist leer.<br>Tipp auf <b>${TASCHE}</b> bei einer Sorte, um sie hinzuzufügen.</p>`}
+    ${bestellungenHtml()}`;
 }
 
 function korbEreignis(ev) {
@@ -617,11 +672,27 @@ function korbEreignis(ev) {
     p.menge = Math.max(1, Math.min(MAX_MENGE, p.menge + d));
   } else if (t.dataset.kWeg) {
     zustand.korb.splice(Number(t.dataset.kWeg), 1);
+  } else if (t.id === "als-bestellt") {
+    const nr = Math.max(0, ...zustand.bestellungen.map((b) => b.nr)) + 1;
+    zustand.bestellungen.push({ nr, datum: heute(), geliefert: null, posten: zustand.korb });
+    zustand.korb = [];
+    toast("Als bestellt markiert 📦");
+  } else if (t.dataset.bDa) {
+    zustand.bestellungen.find((b) => b.nr === Number(t.dataset.bDa)).geliefert = heute();
+    toast("Angekommen – viel Spaß beim Probieren!");
+  } else if (t.dataset.bZurueck) {
+    const i = zustand.bestellungen.findIndex((b) => b.nr === Number(t.dataset.bZurueck));
+    for (const p of zustand.bestellungen[i].posten) {
+      const da = zustand.korb.find((x) => x.id === p.id);
+      if (da) da.menge = Math.min(MAX_MENGE, da.menge + p.menge); else zustand.korb.push(p);
+    }
+    zustand.bestellungen.splice(i, 1);
+    toast("Wieder im Warenkorb");
   } else if (t.id === "korb-leeren") {
     if (!confirm("Warenkorb leeren?")) return;
     zustand.korb = [];
   } else if (t.id === "zur-kasse") {
-    setTimeout(() => toast("Nach der Bestellung kannst du den Warenkorb hier leeren"), 800);
+    setTimeout(() => toast("Nach dem Bestellen hier „als bestellt markieren“ tippen"), 800);
     return;
   } else {
     return;

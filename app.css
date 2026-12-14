@@ -392,3 +392,18 @@ textarea {
   .blatt { border-radius: 22px; margin-bottom: 20px; }
   .blatt-huelle { align-items: center; }
 }
+
+/* Bestellungen */
+.label.blau { background: #dfe8ff; color: #23408e; }
+.label.gruen { background: #d7f2e6; color: #1d6e52; }
+.bestell-titel { font-family: var(--titel); font-weight: 900; font-variation-settings: "wdth" 62; font-size: 26px; line-height: 1; margin: 22px 0 8px; }
+.bestell-liste { list-style: none; margin: 0; padding: 0; }
+.bestellung { background: #fff; border-radius: 14px; padding: 12px; margin-bottom: 8px; }
+.bestellung.fertig { opacity: 0.7; }
+.bestell-kopf { display: flex; justify-content: space-between; gap: 8px; }
+.bestellung .klein { margin: 4px 0 0; }
+.bestell-knoepfe { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.bestell-knoepfe .knopf { flex: 1; white-space: nowrap; padding: 10px 12px; font-size: 15px; }
+.link-knopf { border: 0; background: none; color: var(--grau); text-decoration: underline; padding: 8px 4px; }
+.zuletzt { margin: 0 0 8px; }
+#als-bestellt { margin-top: 10px; font-size: 15px; }

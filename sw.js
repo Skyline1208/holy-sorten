@@ -5,7 +5,7 @@
  *   die letzte Liste selbst gespeichert)
  * Bei Änderungen an den App-Dateien VERSION hochzählen.
  */
-const VERSION = "holy-app-2";
+const VERSION = "holy-app-3";
 const BILDER = "holy-bilder-1";
 const APP_DATEIEN = [
   "./", "index.html", "app.css", "app.js", "manifest.webmanifest",
