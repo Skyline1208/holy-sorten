@@ -5,7 +5,7 @@
  *   die letzte Liste selbst gespeichert)
  * Bei Änderungen an den App-Dateien VERSION hochzählen.
  */
-const VERSION = "holy-app-1";
+const VERSION = "holy-app-2";
 const BILDER = "holy-bilder-1";
 const APP_DATEIEN = [
   "./", "index.html", "app.css", "app.js", "manifest.webmanifest",
@@ -14,7 +14,10 @@ const APP_DATEIEN = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP_DATEIEN)).then(() => self.skipWaiting()));
+  // cache: "reload" = am Browser-Zwischenspeicher vorbei, damit ein Update wirklich die neuen Dateien holt
+  e.waitUntil(caches.open(VERSION)
+    .then((c) => c.addAll(APP_DATEIEN.map((u) => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

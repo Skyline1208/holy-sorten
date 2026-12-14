@@ -72,7 +72,7 @@ button { cursor: pointer; }
 
 .kopf {
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 88px 1fr 88px;
   align-items: center;
   padding: 8px 10px;
   background: var(--creme);
@@ -84,6 +84,15 @@ button { cursor: pointer; }
   display: grid; place-items: center;
 }
 .kopf-knopf.dreht svg { animation: drehen 0.9s linear infinite; }
+.kopf-rechts { display: flex; justify-content: flex-end; }
+#korb-auf { position: relative; }
+.zaehler {
+  position: absolute; top: 4px; right: 3px;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 999px;
+  background: var(--schwarz); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
 @keyframes drehen { to { transform: rotate(360deg); } }
 
 .held {
@@ -201,8 +210,10 @@ button { cursor: pointer; }
 }
 .preis { font-weight: 700; font-size: 16px; }
 .preis small { font-weight: 400; font-size: 12px; color: var(--grau); }
+.knoepfe { display: flex; gap: 5px; }
 .rund {
-  width: 40px; height: 32px;
+  width: 36px; height: 32px;
+  color: var(--schwarz);
   border: 1.5px solid var(--schwarz);
   border-radius: 999px;
   background: #fff;
@@ -268,6 +279,33 @@ button { cursor: pointer; }
   padding: 6px 12px;
 }
 .packung.weg { color: #aaa; text-decoration: line-through; }
+button.packung { color: var(--schwarz); }
+button.packung[aria-pressed="true"] { background: var(--schwarz); color: #fff; border-color: var(--schwarz); }
+
+.kaufen { margin-bottom: 14px; }
+.kauf-zeile { display: flex; gap: 8px; align-items: center; }
+.kauf-zeile .knopf { flex: 1; padding: 12px 14px; font-size: 15px; }
+.menge {
+  display: inline-flex; align-items: center;
+  border: 1.5px solid var(--schwarz); border-radius: 999px; background: #fff;
+}
+.menge button { width: 36px; height: 40px; border: 0; background: none; font-size: 20px; font-weight: 700; }
+.menge output { min-width: 22px; text-align: center; font-weight: 700; }
+
+.korb-liste { list-style: none; margin: 0 0 12px; padding: 0; }
+.korb-zeile {
+  position: relative;
+  display: grid; grid-template-columns: 72px 1fr; gap: 12px;
+  background: #fff; border-radius: 14px; padding: 8px; margin-bottom: 8px;
+}
+.korb-bild { width: 72px; height: 72px; border-radius: 10px; overflow: hidden; display: block; }
+.korb-bild img { width: 100%; height: 100%; object-fit: cover; }
+.korb-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-right: 26px; }
+.korb-text .name { font-size: 22px; }
+.korb-unten { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.korb-unten .menge button { height: 32px; width: 32px; }
+.korb-weg { position: absolute; top: 6px; right: 6px; border: 0; background: none; font-size: 14px; color: var(--grau); padding: 6px; }
+.korb-summe { display: flex; justify-content: space-between; font-size: 18px; padding: 6px 4px 14px; }
 
 .knopf {
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;

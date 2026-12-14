@@ -35,6 +35,8 @@ const NEU_TAGE = 30;
 const K_SORTEN = "holy.sorten.v1";
 const K_BEW = "holy.bewertungen.v1";
 const K_MERK = "holy.merkliste.v1";
+const K_KORB = "holy.warenkorb.v1";
+const MAX_MENGE = 20;
 
 // Geschmackswörter im deutschen Beschreibungstext (längere zuerst)
 const GESCHMACK_WOERTER = [
@@ -64,6 +66,7 @@ const zustand = {
   sorten: laden(K_SORTEN, { stand: null, sorten: [] }),
   bewertungen: laden(K_BEW, {}),          // key -> Bewertung
   merk: new Set(laden(K_MERK, [])),
+  korb: laden(K_KORB, []),                // [{ key, id, packung, preis, menge }]
   art: "Alle",
   status: "alle",
   suche: "",
@@ -78,6 +81,7 @@ function speichern() {
   localStorage.setItem(K_SORTEN, JSON.stringify(zustand.sorten));
   localStorage.setItem(K_BEW, JSON.stringify(zustand.bewertungen));
   localStorage.setItem(K_MERK, JSON.stringify([...zustand.merk]));
+  localStorage.setItem(K_KORB, JSON.stringify(zustand.korb));
 }
 
 // ---------------------------------------------------------------- Hilfen
@@ -193,6 +197,7 @@ async function sortenAbrufen() {
     const art = SHOP_TYPEN[p.product_type];
     const name = ohneLimited(p.title);
     if (!art || !name || (p.tags || []).includes("hide_product") || name.includes("MHD")) continue;
+    if (art === "Sirup" && !hatSortenAuswahl(p)) continue;   // Probier-Boxen usw. sind keine Sorte
     const bild = p.images?.[0]?.src || null;
     const beschreibung = kurztext(p.body_html);
 
@@ -205,7 +210,7 @@ async function sortenAbrufen() {
         gefunden.set(key, {
           key, name: sorte, art, englisch: englisch[v.sku] || null, geschmack: null, tee: null,
           originals: false, handle: p.handle, bild: v.featured_image?.src || bild, beschreibung,
-          packungen: [{ titel: "3er Box (mit 2 weiteren Sorten)", preis: v.price, da: v.available, id: v.id }],
+          packungen: [{ titel: "3er Box", preis: v.price, da: v.available, id: v.id }],
         });
       }
       continue;
@@ -247,10 +252,15 @@ function uebernehmen(abgerufen) {
     bekannt.set(s.key, sorte);
     if (wirklichNeu) neue.push(sorte);
   }
-  // Sorten, die aus dem Shop verschwunden sind, bleiben (hinten) erhalten
+  // Aus dem Shop verschwundene Sorten bleiben (hinten) erhalten, wenn du etwas
+  // damit gemacht hast (bewertet, gemerkt, im Warenkorb) – sonst fallen sie weg.
   const imAbruf = new Set(abgerufen.map((s) => s.key));
   for (const s of zustand.sorten.sorten) {
-    if (!imAbruf.has(s.key)) { s.imShop = false; reihenfolge.push(s); }
+    if (imAbruf.has(s.key)) continue;
+    if (istBewertet(zustand.bewertungen[s.key]) || zustand.merk.has(s.key) || imKorb(s.key)) {
+      s.imShop = false;
+      reihenfolge.push(s);
+    }
   }
   zustand.sorten = { stand: new Date().toISOString(), sorten: reihenfolge };
   speichern();
@@ -295,6 +305,9 @@ function unterzeile(s) {
   if (englischAnders(s)) t.push(`Packung: „${s.englisch}“`);
   return t.join(" · ");
 }
+const TASCHE = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8Z M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+function imKorb(key) { return zustand.korb.some((p) => p.key === key); }
+
 function sterneText(n) {
   return "★".repeat(n) + `<span class="leer">${"★".repeat(5 - n)}</span>`;
 }
@@ -368,7 +381,10 @@ function karteHtml(s) {
       ${unterzeile(s) ? `<p class="unter">${esc(unterzeile(s))}</p>` : ""}
       <div class="karte-fuss">
         <span class="preis">${preis ? euro(preis.preis) : ""}</span>
-        <button class="rund${merk ? " an" : ""}" data-merk="${esc(s.key)}" aria-label="Merkliste">${merk ? "♥" : "♡"}</button>
+        <span class="knoepfe">
+          <button class="rund${merk ? " an" : ""}" data-merk="${esc(s.key)}" aria-label="Merkliste">${merk ? "♥" : "♡"}</button>
+          ${s.packungen?.some((p) => p.da) ? `<button class="rund${imKorb(s.key) ? " an" : ""}" data-kaufen="${esc(s.key)}" aria-label="Kaufen">${TASCHE}</button>` : ""}
+        </span>
       </div>
     </div>
   </article>`;
@@ -389,8 +405,12 @@ function zeichnen() {
   $("#leer").hidden = liste.length > 0 || !zustand.sorten.sorten.length;
   $("#anzahl").textContent = `${liste.length} Sorte${liste.length === 1 ? "" : "n"}`;
 
+  const imKorbAnzahl = zustand.korb.reduce((x, p) => x + p.menge, 0);
+  $("#korb-zaehler").textContent = imKorbAnzahl;
+  $("#korb-zaehler").hidden = !imKorbAnzahl;
+
   const alle = zustand.sorten.sorten.length;
-  const bew = Object.values(zustand.bewertungen).filter(istBewertet);
+  const bew =Object.values(zustand.bewertungen).filter(istBewertet);
   const mitSternen = bew.filter((b) => b.sterne > 0);
   const schnitt = mitSternen.length ? (mitSternen.reduce((x, b) => x + b.sterne, 0) / mitSternen.length) : 0;
   $("#statistik").textContent = alle
@@ -413,6 +433,7 @@ function sorteOeffnen(key) {
       geschmack: b?.geschmack ?? 5, suesse: b?.suesse ?? 5, loeslich: b?.loeslich ?? 5,
       notiz: b?.notiz || "",
     },
+    kauf: { id: s.packungen?.find((p) => p.da)?.id ?? null, menge: 1 },
   };
   sorteZeichnen();
   $("#sorte").scrollTop = 0;
@@ -440,8 +461,7 @@ function sorteZeichnen() {
       ${fakten.length ? `<ul class="fakten">${fakten.join("")}</ul>` : ""}
       ${s.beschreibung ? `<p class="beschreibung">${esc(s.beschreibung)}</p>` : ""}
 
-      ${s.packungen?.length ? `<div class="packungen">${s.packungen.map((p) =>
-        `<span class="packung${p.da ? "" : " weg"}">${esc(p.titel)} · ${euro(p.preis)}</span>`).join("")}</div>` : ""}
+      ${kaufenHtml(s)}
 
       <div class="knopf-reihe">
         <button class="knopf ${merk ? "knopf-rosa" : "knopf-weiss"}" id="s-merk">${merk ? "♥ Gemerkt" : "♡ Will ich probieren"}</button>
@@ -479,6 +499,16 @@ function sorteEreignis(ev) {
     const n = Number(t.dataset.stern);
     e.sterne = e.sterne === n ? 0 : n;
     document.querySelectorAll("[data-stern]").forEach((x) => x.classList.toggle("an", Number(x.dataset.stern) <= e.sterne));
+  } else if (t.dataset.packung) {
+    offen.kauf.id = Number(t.dataset.packung);
+    sorteZeichnenBehalten();
+  } else if (t.dataset.menge) {
+    offen.kauf.menge = Math.max(1, Math.min(MAX_MENGE, offen.kauf.menge + Number(t.dataset.menge)));
+    sorteZeichnenBehalten();
+  } else if (t.id === "s-korb") {
+    inDenKorb(s, offen.kauf.id, offen.kauf.menge);
+    offen.kauf.menge = 1;
+    sorteZeichnenBehalten();
   } else if (t.id === "s-merk") {
     merkUmschalten(s.key);
     sorteZeichnenBehalten();
@@ -505,6 +535,102 @@ function sorteEreignis(ev) {
     toast("Bewertung gelöscht");
   }
 }
+function kaufenHtml(s) {
+  if (!s.packungen?.length) return "";
+  const k = offen.kauf;
+  const gewaehlt = s.packungen.find((p) => p.id === k.id);
+  return `
+    <div class="kaufen" id="kaufen">
+      <div class="packungen">${s.packungen.map((p) => `
+        <button class="packung${p.da ? "" : " weg"}" data-packung="${p.id}" aria-pressed="${p.id === k.id}"
+          ${p.da ? "" : "disabled"}>${esc(p.titel)} · ${euro(p.preis)}${p.da ? "" : " · ausverkauft"}</button>`).join("")}
+      </div>
+      ${gewaehlt ? `
+      <div class="kauf-zeile">
+        <div class="menge" aria-label="Anzahl">
+          <button data-menge="-1" aria-label="weniger">−</button><output>${k.menge}</output><button data-menge="1" aria-label="mehr">+</button>
+        </div>
+        <button class="knopf knopf-schwarz" id="s-korb">${TASCHE} In den Korb · ${euro(gewaehlt.preis * k.menge)}</button>
+      </div>` : `<p class="klein">Gerade ausverkauft.</p>`}
+    </div>`;
+}
+
+function inDenKorb(s, id, menge) {
+  const p = s.packungen.find((x) => x.id === id);
+  if (!p) return;
+  const vorhanden = zustand.korb.find((x) => x.id === id);
+  if (vorhanden) vorhanden.menge = Math.min(MAX_MENGE, vorhanden.menge + menge);
+  else zustand.korb.push({ key: s.key, id, packung: p.titel, preis: p.preis, menge });
+  speichern();
+  zeichnen();
+  toast(`${anzeigeName(s)} im Warenkorb ✔`);
+}
+
+function korbLink() {
+  return `${SHOP_DE}/cart/` + zustand.korb.map((p) => `${p.id}:${p.menge}`).join(",");
+}
+
+function korbZeichnen() {
+  const box = $("#korb");
+  const summe = zustand.korb.reduce((x, p) => x + p.preis * p.menge, 0);
+  const anzahl = zustand.korb.reduce((x, p) => x + p.menge, 0);
+  const zeilen = zustand.korb.map((p, i) => {
+    const s = zustand.sorten.sorten.find((x) => x.key === p.key);
+    const name = s ? anzeigeName(s) : p.key.split("|")[1];
+    return `
+      <li class="korb-zeile">
+        <span class="korb-bild" style="background:${ART_FARBE[s?.art] || ART_FARBE.Sonstiges}">
+          ${s?.bild ? `<img alt="" src="${esc(bildUrl(s.bild, 160))}">` : ""}</span>
+        <span class="korb-text">
+          <b class="name">${esc(name)}</b>
+          <span class="klein">${esc(s ? artText(s) : "")} · ${esc(p.packung)}</span>
+          <span class="korb-unten">
+            <span class="menge">
+              <button data-k-menge="${i}:-1" aria-label="weniger">−</button><output>${p.menge}</output><button data-k-menge="${i}:1" aria-label="mehr">+</button>
+            </span>
+            <b>${euro(p.preis * p.menge)}</b>
+          </span>
+        </span>
+        <button class="korb-weg" data-k-weg="${i}" aria-label="Entfernen">✕</button>
+      </li>`;
+  }).join("");
+
+  box.innerHTML = `
+    <button class="schliessen" data-schliessen aria-label="Schließen">✕</button>
+    <h2>Warenkorb</h2>
+    ${zustand.korb.length ? `
+      <ul class="korb-liste">${zeilen}</ul>
+      <div class="korb-summe"><span>${anzahl} Artikel</span><b>${euro(summe)}</b></div>
+      <a class="knopf knopf-gelb breit" id="zur-kasse" href="${esc(korbLink())}" target="_blank" rel="noopener">Zur Kasse im HOLY-Shop ↗</a>
+      <p class="klein">Anmelden, Rabattcodes, Versand und Bezahlen erledigst du dort im HOLY-Shop.
+        Maßgeblich sind die Preise an der Kasse.</p>
+      <button class="loeschen" id="korb-leeren">Warenkorb leeren</button>`
+    : `<p class="leer">Dein Warenkorb ist leer.<br>Tipp auf <b>${TASCHE}</b> bei einer Sorte, um sie hinzuzufügen.</p>`}`;
+}
+
+function korbEreignis(ev) {
+  const t = ev.target.closest("button, a");
+  if (!t) return;
+  if (t.dataset.kMenge) {
+    const [i, d] = t.dataset.kMenge.split(":").map(Number);
+    const p = zustand.korb[i];
+    p.menge = Math.max(1, Math.min(MAX_MENGE, p.menge + d));
+  } else if (t.dataset.kWeg) {
+    zustand.korb.splice(Number(t.dataset.kWeg), 1);
+  } else if (t.id === "korb-leeren") {
+    if (!confirm("Warenkorb leeren?")) return;
+    zustand.korb = [];
+  } else if (t.id === "zur-kasse") {
+    setTimeout(() => toast("Nach der Bestellung kannst du den Warenkorb hier leeren"), 800);
+    return;
+  } else {
+    return;
+  }
+  speichern();
+  zeichnen();
+  korbZeichnen();
+}
+
 function sorteZeichnenBehalten() {      // neu zeichnen, ohne Eingaben zu verlieren
   offen.entwurf.notiz = $("#s-notiz")?.value ?? offen.entwurf.notiz;
   const pos = $("#sorte").scrollTop;
@@ -597,10 +723,18 @@ function start() {
     if (st) { zustand.status = zustand.status === st.dataset.status ? "alle" : st.dataset.status; zeichnen(); return; }
     const merk = z.closest("[data-merk]");
     if (merk) { merkUmschalten(merk.dataset.merk); return; }
+    const kaufen = z.closest("[data-kaufen]");
+    if (kaufen) {
+      sorteOeffnen(kaufen.dataset.kaufen);
+      requestAnimationFrame(() => $("#kaufen")?.scrollIntoView({ block: "center" }));
+      return;
+    }
     const karte = z.closest(".karte");
     if (karte) { sorteOeffnen(karte.dataset.key); return; }
   });
   $("#sorte").addEventListener("click", sorteEreignis);
+  $("#korb").addEventListener("click", korbEreignis);
+  $("#korb-auf").addEventListener("click", () => { korbZeichnen(); blattAuf("#korb-huelle"); });
   $("#sorte").addEventListener("input", (ev) => {
     const k = ev.target.dataset?.regler;
     if (k && offen) { offen.entwurf[k] = Number(ev.target.value); $("#out-" + k).textContent = ev.target.value; }

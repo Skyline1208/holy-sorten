@@ -23,9 +23,15 @@
       <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
     </button>
     <img class="logo" src="bilder/holy-logo.png" alt="HOLY">
-    <button class="kopf-knopf" id="aktualisieren" aria-label="Sorten aktualisieren">
-      <svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
+    <span class="kopf-rechts">
+      <button class="kopf-knopf" id="aktualisieren" aria-label="Sorten aktualisieren">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="kopf-knopf" id="korb-auf" aria-label="Warenkorb">
+        <svg viewBox="0 0 24 24" width="23" height="23"><path d="M5 8h14l-1 12H6L5 8Z M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></svg>
+        <span class="zaehler" id="korb-zaehler" hidden>0</span>
+      </button>
+    </span>
   </header>
 
   <section class="held">
@@ -61,6 +67,11 @@
   <!-- Sorte: Infos + Bewertung -->
   <div class="blatt-huelle" id="sorte-huelle" hidden>
     <div class="blatt" id="sorte" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Warenkorb -->
+  <div class="blatt-huelle" id="korb-huelle" hidden>
+    <div class="blatt blatt-klein" id="korb" role="dialog" aria-modal="true"></div>
   </div>
 
   <!-- Menü -->
